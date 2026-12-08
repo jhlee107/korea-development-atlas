@@ -1,0 +1,37 @@
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
+const data=require('./dist/projects.json'),r=data.projects;
+assert.ok(r.length>=200);
+assert.equal(new Set(r.map(x=>x.id)).size,r.length);
+assert.ok(r.every(x=>x.sources.length && x.sources.every(s=>s[1].startsWith('https:'))));
+assert.ok(r.filter(x=>x.point).every(x=>x.point[0]>32&&x.point[0]<40&&x.point[1]>124&&x.point[1]<132));
+assert.equal(r.find(x=>x.id==='wolgot').area,235780);
+assert.equal(r.find(x=>x.id==='geomdan').people,187097);
+const script=fs.readFileSync('./dist/app.js','utf8');
+const g=script.slice(script.indexOf('function validateGeometry'),script.indexOf('function acceptBoundary'));
+const scope={};vm.runInNewContext(g,scope);const ok=scope.validateGeometry;
+const ring=[[126,37],[126.001,37],[126,37.001],[126,37]];
+assert.ok(ok({type:'Polygon',coordinates:[ring]}));
+assert.ok(ok({type:'MultiPolygon',coordinates:[[ring],[ring]]}));
+assert.ok(!ok({type:'Point',coordinates:[126,37]}));
+assert.ok(!ok({type:'Polygon',coordinates:[ring.slice(0,-1)]}));
+console.log(JSON.stringify(r.reduce((a,x)=>(a[x.category]=(a[x.category]||0)+1,a),{})));
+const get=id=>r.find(x=>x.id===id);
+assert.equal(r.filter(x=>x.scope==='권역 개요').length,9);
+assert.equal(r.filter(x=>x.subtype==='혁신도시').length,10);
+assert.equal(get('sejong-happy').people,500000);
+assert.equal(get('sejong-happy').area,72910000);
+assert.equal(get('ifez-skycity').people,133629);
+assert.equal(get('gg-baegot-fez').people,undefined);
+assert.ok(get('yeongdong').tags.includes('영동개발'));
+assert.ok(r.filter(x=>x.agencies?.includes('LH')).length>110);
+assert.ok(get('gumi-indeok').relations.some(([id])=>id==='np-gumi5'));
+assert.ok(r.every(x=>!(x.relations||[]).some(([id])=>!get(id))));
+assert.ok(r.every(x=>!x.verified||x.sources.length>1),r.filter(x=>x.verified&&x.sources.length===1).map(x=>x.id).join(', '));
+for(const [level,n,names] of [['sido',16,['서울특별시','경기도','전남광주통합특별시']],['sgg',250,['시흥시','영종구','검단구']]]) {
+ const d=require('./dist/admin-'+level+'.json');
+ assert.ok(d.labels.length>=n);
+ assert.ok(['MultiLineString','LineString'].includes(d.lines.type));
+ assert.equal(d.labels.length,new Set(d.labels.map(x=>x.code)).size);
+ for(const name of names)assert.ok(d.labels.some(x=>x.name.replace(/\s/g,'').endsWith(name)), name);
+ assert.ok(d.labels.every(x=>x.point[0]>32&&x.point[0]<39&&x.point[1]>124&&x.point[1]<132));
+}
