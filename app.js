@@ -6,7 +6,7 @@ const color={'공공주택·택지':'#187c70','도시개발':'#8e67b2','산업�
 const aliases={
  LH:/한국토지주택공사|한국토지공사|대한주택공사|\bLH\b/i,GH:/경기주택도시공사|경기도시공사|\bGH\b/i,iH:/인천도시공사|인천광역시도시개발공사|\biH\b/i,SH:/서울주택도시공사|서울주택도시개발공사|\bSH\b/i};
 const finder=[['province','시·도'],['category','사업 유형'],['subtype','세부 유형'],['agencies','연계기관'],['zone','경제자유구역 권역'],['scope','기록 단위'],['city','시·군·구'],['owner','사업시행자'],['ownerType','시행자 구분'],['law','적용법'],['method','토지확보 방식'],['delivery','시행 구조'],['period','시기'],['shape','지도 자료']];
-const opts={};let rows=[],rangeInfo={},view='map',sel=null,visible=[],map,markers,shapes=new Map(),layers=new Map(),cap=45;
+const opts={};let rows=[],rangeInfo={},view='map',sel=null,visible=[],map,markers,pointRenderer,shapes=new Map(),layers=new Map(),cap=45;
 const num=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2});
 const labels={map:['전국 도시개발 지도','마우스 휠로 확대하고, 사업을 클릭해 지구 위치와 사업개요를 확인하세요.'],catalog:['사업 검색','지자체, 시행자, 적용법, 사업방식, 시기를 조합해 찾을 수 있습니다.'],sources:['자료 범위','1945년 이후를 대상으로 합니다. 등록되지 않은 사업이나 미확인 지구계는 공식 원자료를 확인하세요.']};
 function values(r,k){
@@ -19,9 +19,14 @@ function values(r,k){
  if(k==='owner'){if(!r.owner)return ['미확인'];return [...new Set([r.owner,...Object.keys(aliases).filter(key=>aliases[key].test(r.owner))])]}
  return [r[k]||'미확인'];
 }
+function searchText(r){
+ if(r._ix!=null)return r._ix;
+ r._ix=[r.name,...values(r,'province'),...values(r,'city'),...values(r,'owner'),...values(r,'agencies'),...(r.tags||[]),r.law,r.category,r.subtype,r.zone,r.address,r.id,r.method,r.delivery,r.year].join(' ').toLowerCase();
+ return r._ix;
+}
 function matches(r){
  const q=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const s=[r.name,...values(r,'province'),...values(r,'city'),...values(r,'owner'),...values(r,'agencies'),...(r.tags||[]),r.law,r.category,r.subtype,r.zone,r.address,r.id,r.method,r.delivery,r.year].join(' ').toLowerCase();
+ const s=searchText(r);
  return q.every(w=>s.includes(w)||s.replace(/\s/g,'').includes(w))&&finder.every(([k])=>!opts[k].value||values(r,k).includes(opts[k].value));
 }
 function option(k, subset){
@@ -50,7 +55,7 @@ function style(r,chosen){
 }
 function highlight(id){
  if(sel&&layers.has(sel)){const {layer,r}=layers.get(sel);layer.setStyle(style(r,false));layer.setRadius?.(6)}
- sel=id;if(id&&layers.has(id)){const {layer,r}=layers.get(id);layer.setStyle(style(r,true));layer.setRadius?.(9);layer.bringToFront?.()}
+ sel=id;if(id&&layers.has(id)){const {layer,r}=layers.get(id);layer.setStyle(style(r,true));layer.setRadius?.(9);if(layer._renderer&&layer._renderer._bringToFront)layer.bringToFront()}
 }
 const nationalView=()=>map.fitBounds([[33.0,124.65],[38.65,131.35]],{padding:[10,10],maxZoom:7});
 function renderMap(){
@@ -58,7 +63,7 @@ function renderMap(){
  visible.forEach(r=>{
    const g=shapes.get(r.id);let layer;
    if(g)layer=L.geoJSON(g,{style:style(r,false)});
-   else if(r.point)layer=L.circleMarker(r.point,{...style(r,false),radius:6});
+   else if(r.point)layer=L.circleMarker(r.point,{...style(r,false),radius:6,renderer:pointRenderer});
    if(!layer)return;
    layer.addTo(markers).bindTooltip(el('span',r.name)).bindPopup(()=>memo(r),{maxWidth:310});
    layer.on('popupopen',()=>highlight(r.id));layer.on('popupclose',()=>{if(sel===r.id)highlight(null)});
@@ -149,6 +154,7 @@ async function start(){
  for(const item of rangeInfo.notes||[])$('coverage').append(el('p',item));
  if(window.L){
  map=L.map('map',{maxBounds:[[31,122],[41,134]],minZoom:6,maxZoom:18,scrollWheelZoom:true,preferCanvas:false}).setView([36.15,127.8],7);
+ pointRenderer=L.canvas({padding:0.5});
  nationalView(); map.attributionControl.setPrefix(false);markers=L.layerGroup().addTo(map);
  const national=L.layerGroup().addTo(map);
  const background=map.createPane('outlinePane');background.style.zIndex='250';background.style.pointerEvents='none';
