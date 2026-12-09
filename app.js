@@ -58,12 +58,19 @@ function highlight(id){
  sel=id;if(id&&layers.has(id)){const {layer,r}=layers.get(id);layer.setStyle(style(r,true));layer.setRadius?.(9);if(layer._renderer&&layer._renderer._bringToFront)layer.bringToFront()}
 }
 const nationalView=()=>map.fitBounds([[33.0,124.65],[38.65,131.35]],{padding:[10,10],maxZoom:7});
+function pointRadius(){
+ const z=map?map.getZoom():7;
+ if(z>=11)return 6;
+ if(z>=9)return 5;
+ return visible.length>1200?3.2:visible.length>600?4.4:6;
+}
 function renderMap(){
  if(!map)return;map.closePopup();sel=null;markers.clearLayers();layers.clear();
+ const rad=pointRadius();
  visible.forEach(r=>{
    const g=shapes.get(r.id);let layer;
    if(g)layer=L.geoJSON(g,{style:style(r,false)});
-   else if(r.point)layer=L.circleMarker(r.point,{...style(r,false),radius:6,renderer:pointRenderer});
+   else if(r.point)layer=L.circleMarker(r.point,{...style(r,false),radius:rad,renderer:pointRenderer});
    if(!layer)return;
    layer.addTo(markers).bindTooltip(el('span',r.name)).bindPopup(()=>memo(r),{maxWidth:310});
    layer.on('popupopen',()=>highlight(r.id));layer.on('popupclose',()=>{if(sel===r.id)highlight(null)});
@@ -156,6 +163,7 @@ async function start(){
  map=L.map('map',{maxBounds:[[31,122],[41,134]],minZoom:6,maxZoom:18,scrollWheelZoom:true,preferCanvas:false}).setView([36.15,127.8],7);
  pointRenderer=L.canvas({padding:0.5});
  nationalView(); map.attributionControl.setPrefix(false);markers=L.layerGroup().addTo(map);
+ map.on('zoomend',()=>{if(view!=='map')return;const rad=pointRadius();for(const {layer} of layers.values())if(layer.setRadius)layer.setRadius(rad)});
  const national=L.layerGroup().addTo(map);
  const background=map.createPane('outlinePane');background.style.zIndex='250';background.style.pointerEvents='none';
  try{const b=window.__ATLAS_BASE__;if(!b)throw Error();L.geoJSON(b,{pane:'outlinePane',interactive:false,style:{color:'#86a699',weight:1,fillColor:'#f0f6ed',fillOpacity:1}}).addTo(national);map.attributionControl.addAttribution(rangeInfo.base||'대한민국 참조 지도')}catch{}
