@@ -121,7 +121,7 @@ function addAdminOverlay(){
   };
   function load(code,key){
     if(requested.has(code))return; requested.add(code);
-    fetch('admin-'+code+'.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{
+    Promise.resolve(window['__ATLAS_ADMIN_'+code.toUpperCase()+'__']).then(d=>{if(!d)throw Error();
       const province=key==='province';
       const style=province?{color:'#3a655c',weight:1.55,opacity:.9}:{color:'#586577',weight:1.25,opacity:.78,dashArray:'4 5'};
       layers[key+'Lines']=L.geoJSON(d.lines,{interactive:false,pane:'adminPane',style});
@@ -136,8 +136,8 @@ function addAdminOverlay(){
 }
 async function start(){
  try{
- const rs=await fetch('projects.json');if(!rs.ok)throw Error('사업 자료를 열지 못했습니다.');
- const data=await rs.json();rows=data.projects;rangeInfo=data.coverage;
+ const data=window.__ATLAS_PROJECTS__;if(!data)throw Error('사업 자료를 열지 못했습니다.');
+ rows=data.projects;rangeInfo=data.coverage;
  (data.boundaries||[]).forEach(acceptBoundary);
  for(const [k,name] of finder){const l=el('label',name);const d=el('select');d.id='f-'+k;l.append(d);$('filters').append(l);opts[k]=d;option(k,rows);
  d.addEventListener('change',()=>{if(k==='province'){opts.city.value='';option('city',rows.filter(r=>!d.value||values(r,'province').includes(d.value)))}refresh();})}
@@ -152,7 +152,7 @@ async function start(){
  nationalView(); map.attributionControl.setPrefix(false);markers=L.layerGroup().addTo(map);
  const national=L.layerGroup().addTo(map);
  const background=map.createPane('outlinePane');background.style.zIndex='250';background.style.pointerEvents='none';
- try{const b=await fetch('base.json');if(!b.ok)throw Error();L.geoJSON(await b.json(),{pane:'outlinePane',interactive:false,style:{color:'#86a699',weight:1,fillColor:'#f0f6ed',fillOpacity:1}}).addTo(national);map.attributionControl.addAttribution(rangeInfo.base||'대한민국 참조 지도')}catch{}
+ try{const b=window.__ATLAS_BASE__;if(!b)throw Error();L.geoJSON(b,{pane:'outlinePane',interactive:false,style:{color:'#86a699',weight:1,fillColor:'#f0f6ed',fillOpacity:1}}).addTo(national);map.attributionControl.addAttribution(rangeInfo.base||'대한민국 참조 지도')}catch{}
  addAdminOverlay();
  const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{minZoom:6,maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
  L.control.layers({'전국 윤곽':national,'상세 배경지도':tiles},{},{position:'topright'}).addTo(map);
