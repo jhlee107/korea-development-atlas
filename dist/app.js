@@ -5,7 +5,7 @@ const cat=['공공주택·택지','도시개발','산업단지','경제자유구
 const color={'공공주택·택지':'#187c70','도시개발':'#8e67b2','산업단지':'#b35d2d','경제자유구역':'#227aaf','배후 주거지':'#a73366','역사 개발사업':'#73513a','혁신도시·자족형 신도시':'#5159a0'};
 const aliases={
  LH:/한국토지주택공사|한국토지공사|대한주택공사|\bLH\b/i,GH:/경기주택도시공사|경기도시공사|\bGH\b/i,iH:/인천도시공사|인천광역시도시개발공사|\biH\b/i,SH:/서울주택도시공사|서울주택도시개발공사|\bSH\b/i};
-const finder=[['province','시·도'],['category','사업 유형'],['subtype','세부 유형'],['agencies','연계기관'],['zone','경제자유구역 권역'],['scope','기록 단위'],['city','시·군·구'],['owner','사업시행자'],['ownerType','시행자 구분'],['law','적용법'],['method','토지확보 방식'],['delivery','시행 구조'],['period','시기'],['shape','지도 자료']];
+const finder=[['province','시·도'],['category','사업 유형'],['subtype','세부 유형'],['agencies','연계기관'],['zone','경제자유구역 권역'],['zoneFeatures','구역 특징'],['scope','기록 단위'],['city','시·군·구'],['owner','사업시행자'],['ownerType','시행자 구분'],['law','적용법'],['method','토지확보 방식'],['delivery','시행 구조'],['period','시기'],['shape','지도 자료']];
 const opts={};let rows=[],rangeInfo={},view='map',sel=null,visible=[],map,markers,pointRenderer,shapes=new Map(),layers=new Map(),cap=45;
 const num=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2});
 const labels={map:['전국 도시개발 지도','마우스 휠로 확대하고, 사업을 클릭해 지구 위치와 사업개요를 확인하세요.'],catalog:['사업 검색','지자체, 시행자, 적용법, 사업방식, 시기를 조합해 찾을 수 있습니다.'],sources:['자료 범위','1945년 이후를 대상으로 합니다. 등록되지 않은 사업이나 미확인 지구계는 공식 원자료를 확인하세요.']};
@@ -16,12 +16,13 @@ function values(r,k){
  if(k==='shape')return [shapes.has(r.id)?'지구계 연결됨':r.point?'위치점만 있음':'위치 미확인'];
  if(k==='period')return [r.year?Math.floor(r.year/10)*10+'년대':'연도 미확인'];
  if(k==='city')return Array.isArray(r.cities)&&r.cities.length?r.cities:['미확인'];
+ if(k==='zoneFeatures')return r.zoneFeatures?.length?r.zoneFeatures:['미확인'];
  if(k==='owner'){if(!r.owner)return ['미확인'];return [...new Set([r.owner,...Object.keys(aliases).filter(key=>aliases[key].test(r.owner))])]}
  return [r[k]||'미확인'];
 }
 function searchText(r){
  if(r._ix!=null)return r._ix;
- r._ix=[r.name,...values(r,'province'),...values(r,'city'),...values(r,'owner'),...values(r,'agencies'),...(r.tags||[]),r.law,r.category,r.subtype,r.zone,r.address,r.id,r.method,r.delivery,r.year].join(' ').toLowerCase();
+ r._ix=[r.name,...values(r,'province'),...values(r,'city'),...values(r,'owner'),...values(r,'agencies'),...(r.tags||[]),r.law,r.category,r.subtype,r.zone,...(r.zoneFeatures||[]),r.address,r.id,r.method,r.delivery,r.year].join(' ').toLowerCase();
  return r._ix;
 }
 function matches(r){
@@ -37,8 +38,9 @@ function option(k, subset){
 function memo(r){
  const out=el('article',null,'memo');out.append(el('div',r.category+' · '+(shapes.has(r.id)?'지구계':r.point?'위치점':'위치 미확인'),'tag'),el('h3',r.name));
  const dl=el('dl');
- const items=[['지자체',[r.province,...values(r,'city')].filter(Boolean).join(' ')],['위치',r.address],['사업시행자',r.owner],['연계기관',r.agencies?.join(' · ')],['인허가·주관',r.authority],['세부 유형',r.subtype],['권역',r.zone],['시행자 구분',r.ownerType],['시행 구조',r.delivery],['토지확보 방식',r.method],['적용법',r.law?(r.law+(r.lawEstimated?' (분류 기준 · 고시 미대조)':'')):null],['사업면적',r.area==null?null:num.format(r.area)+' ㎡'],['계획인구',r.people==null?null:num.format(r.people)+' 명'],['수용세대',r.homes==null?null:num.format(r.homes)+' 세대'],['사업 시기',r.timeline||(r.year?String(r.year):null)],['사업 상태',r.status],['지정 고시',r.notice],['대조 확인',r.verified],['자료 ID',r.id]];
+ const items=[['지자체',[r.province,...values(r,'city')].filter(Boolean).join(' ')],['위치',r.address],['사업시행자',r.owner],['연계기관',r.agencies?.join(' · ')],['인허가·주관',r.authority],['세부 유형',r.subtype],['권역·구역특징',[r.zone,...(r.zoneFeatures||[])].filter(Boolean).join(' · ')],['시행자 구분',r.ownerType],['시행 구조',r.delivery],['토지확보 방식',r.method],['적용법',r.law?(r.law+(r.lawEstimated?' (분류 기준 · 고시 미대조)':'')):null],['사업면적',r.area==null?null:num.format(r.area)+' ㎡'],['계획인구',r.people==null?null:num.format(r.people)+' 명'],['수용세대',r.homes==null?null:num.format(r.homes)+' 세대'],['사업 시기',r.timeline||(r.year?String(r.year):null)],['사업 상태',r.status],['지정 고시',r.notice],['대조 확인',r.verified],['자료 ID',r.id]];
  for(const [label,value] of items)dl.append(el('dt',label),el('dd',value||'미확인'));
+ if(r.authorityNote)dl.append(el('dt','인허가 기준'),el('dd',r.authorityNote));
  out.append(dl);if(r.note)out.append(el('p',r.note,'muted'));
  if(r.relations?.length){
   const related=el('div',null,'rel');related.append(el('b','연관 개발 기록'));
